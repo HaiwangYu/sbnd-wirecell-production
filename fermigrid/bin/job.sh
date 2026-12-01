@@ -144,7 +144,7 @@ while IFS=$'\t' read -r id real r1 caf nev kept rest; do
   cp "$S/run_pair.out" "$d/" 2>/dev/null
   logs=$S/out/$id.logs.tar.gz
   ( cd "$d" && tar -czf "$logs" --ignore-failed-read status run_pair.log run_pair.out events.json validate.json \
-        merged/merge.json cost.tsv cost $(ls -d ql/*/lar.log.gz ql/*/frameshift.txt pr/*/wct.log.gz pr/*/dl_fail fs/*.log.gz \
+        merged/merge.json cost.tsv cost $(ls -d ql/*/lar.log.gz ql/*/frameshift.txt ql/*/spscale.txt ql/*/spscale.fcl ql/*/spscale pr/*/bdt.txt pr-*/*/bdt.txt pr/*/wct.log.gz pr/*/dl_fail fs/*.log.gz \
         pr-*/*/wct.log.gz pr-*/*/dl_fail validate-*.json merged/merge-*.json \
         attempts/*/*.log.gz attempts/*/*.txt 2>/dev/null) ) 2>/dev/null
   good=0
