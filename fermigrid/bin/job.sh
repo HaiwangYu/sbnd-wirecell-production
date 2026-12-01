@@ -43,6 +43,13 @@ cat "$WC_TOP/TARBALL-PROVENANCE.txt"
 # ai-helper issue 48: step-2 passes and the DV2 bundle come from the submission (jobsub -e, bin/submit.sh)
 MODE=${WC_GRID_MODE:-full}; case $MODE in full|step2) ;; *) echo "WC_GRID_MODE must be full or step2"; exit 2 ;; esac
 echo "mode $MODE WC_STEP2_PASSES='${WC_STEP2_PASSES:-}' WC_DV2_BUNDLE='${WC_DV2_BUNDLE:-}' WC_VERTEX_METHOD='${WC_VERTEX_METHOD:-}' DLVTX_SPACE='${DLVTX_SPACE:-}'"
+# ai-helper issue 52: WC_RELEASE (jsonnet-free physics settings of a production, aurora/env/release/<name>.env:
+# SP scale, curved FV, BDT sets); the BDT sets ship in the tarball under bdt/ (make-tarball.sh WC_TARBALL_BDT_*)
+if [ -n "${WC_RELEASE:-}" ]; then
+  source "$A/env/release/$WC_RELEASE.env" || { echo "no release env $WC_RELEASE"; exit 2; }
+  [ -d "$WC_TOP/bdt" ] && export WC_BDT_ROOT=${WC_BDT_ROOT:-$WC_TOP/bdt}
+  echo "release $WC_RELEASE: WC_SP_SCALE_SIM='${WC_SP_SCALE_SIM:-}' WC_CURVED_FV='${WC_CURVED_FV:-}' WC_CURVED_FV_PROFILE='${WC_CURVED_FV_PROFILE:-}' WC_CURVED_FV_FORM='${WC_CURVED_FV_FORM:-}' WC_BDT_SETS='${WC_BDT_SETS:-}' WC_BDT_ROOT='${WC_BDT_ROOT:-}'"
+fi
 # the UPS setup reads unset variables: no set -u while it runs
 set +u; source "$WC_SL7_SETUP" > setup.log 2>&1; src_rc=$?; set -u
 [ $src_rc = 0 ] && command -v wire-cell > /dev/null || { echo "setup failed (rc $src_rc)"; tail -20 setup.log; exit 3; }

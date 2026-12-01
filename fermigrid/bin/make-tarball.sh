@@ -30,6 +30,10 @@
 #   WC_TARBALL_PYDV2 a site-packages directory shipped as pydv2/ (lightgbm, threadpoolctl, scipy for the
 #                    DV2-MAX vertexer; the worker has no wire-cell-python venv); setup-fnal-run.sh adds it
 #   WC_TARBALL_DV2   wire-cell-data directories to add, space-separated, e.g. dv2max/sbnd/aurora_space
+#   WC_TARBALL_BDT_ROOT, WC_TARBALL_BDT_SETS (ai-helper issue 52): BDT weight sets shipped as bdt/<set>
+#                    (<set> relative to the root, e.g. nue_round4_ruleA_v2/wirecell/main under the
+#                    sbnd-wirecell-bdt "releases" directory); job.sh sets WC_BDT_ROOT=$WC_TOP/bdt and step2.sh
+#                    puts the sets named by WC_BDT_SETS (aurora/env/release/<name>.env) in front of WIRECELL_PATH
 set -euo pipefail
 OUT=${1:?out.tar.gz}
 Y=/exp/sbnd/app/users/yuhw
@@ -58,6 +62,10 @@ cp_rel sbndcode/sbndcode/WireCell/cfg wire-cell-data/sbnd
 for d in ${WC_TARBALL_DV2:-}; do cp_rel "wire-cell-data/$d"; done
 [ -n "${WC_TARBALL_PYDV2:-}" ] && { cp -a "$WC_TARBALL_PYDV2" "$W/pydv2"; find "$W/pydv2" -name __pycache__ -prune -exec rm -rf {} +; }
 for f in wire-cell-data/sbnd*.json* ; do cp_rel "$f"; done
+for d in ${WC_TARBALL_BDT_SETS:-}; do
+  [ -d "${WC_TARBALL_BDT_ROOT:?WC_TARBALL_BDT_ROOT needed with WC_TARBALL_BDT_SETS}/$d/uboone/weights" ] || { echo "make-tarball: no BDT set $d" >&2; exit 1; }
+  mkdir -p "$W/bdt/$d" && cp -a "$WC_TARBALL_BDT_ROOT/$d/uboone" "$W/bdt/$d/"
+done
 cp_rel wire-cell-data/uboone/scn_vtx/t48k-m16-l5-lr5d-res0.5-CP24.pth
 # BDT/XGBoost weights: the fixed list below plus every uboone/weights file the shipped SBND config
 # names (ai-helper #48: 0.38.0's UbooneNueBDTScorer also resolves 15 legacy sub-BDT files; they are not
@@ -93,10 +101,11 @@ done
   echo "cfg $CFG: wire-cell-toolkit $(git -C $CFG rev-parse --short HEAD) $(git -C $CFG describe --tags --always 2>/dev/null) $(git -C $CFG status --short . | wc -l) dirty cfg files"
   echo "larwirecell $(git -C $Y/larsoft-wct036/v10_14_02/srcs/larwirecell rev-parse --short HEAD) $(git -C $Y/larsoft-wct036/v10_14_02/srcs/larwirecell status --short larwirecell | wc -l) dirty files"
   echo "wcp-porting-img $(git -C $Y/wcp-porting-img rev-parse --short HEAD)"
-  echo "sbnd-wirecell-production $(git -C $Y/sbnd-wirecell-production rev-parse --short HEAD) $(git -C $Y/sbnd-wirecell-production status --short | wc -l) dirty files"
+  echo "sbnd-wirecell-production $(git -C $Y/sbnd-wirecell-production rev-parse --abbrev-ref HEAD) $(git -C $Y/sbnd-wirecell-production rev-parse --short HEAD) $(git -C $Y/sbnd-wirecell-production status --short | wc -l) dirty files"
   echo "wire-cell-data $(git -C $Y/wire-cell-data rev-parse --short HEAD 2>/dev/null || echo '?')"
   echo "opt/lib/libWireCellClus.so md5 (unstripped) $(md5sum < $OPT/lib/libWireCellClus.so | cut -c1-12)"
   for d in ${WC_TARBALL_DV2:-}; do echo "wire-cell-data/$d/bundle.json sha256 $(sha256sum < $Y/wire-cell-data/$d/bundle.json | cut -c1-16)"; done
+  [ -n "${WC_TARBALL_BDT_SETS:-}" ] && echo "bdt $WC_TARBALL_BDT_ROOT: $(git -C $WC_TARBALL_BDT_ROOT rev-parse --short HEAD 2>/dev/null) sets $WC_TARBALL_BDT_SETS" && (cd "$W/bdt" && find . -type f | sort | xargs sha256sum | sed 's/^/  bdt sha256 /')
   [ -n "${WC_TARBALL_PYDV2:-}" ] && echo "pydv2 $WC_TARBALL_PYDV2: $(ls $WC_TARBALL_PYDV2 | grep dist-info | tr '\n' ' ')"
 } > "$W/TARBALL-PROVENANCE.txt"
 tar -C "$ST" -czf "$OUT" wc

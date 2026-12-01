@@ -24,14 +24,53 @@ SUBDIR=${WC_EVT_SUBDIR:-pr_evt%1%}
 # ai-helper issue 41: reco<->truth matching trees on MC (needs the step-1 labeler's
 # truth_track table; written nowhere else).  WC_TRUTH_MATCH=0 turns it off.
 TM=false; [ "$REAL" = sim ] && [ "${WC_TRUTH_MATCH:-1}" = 1 ] && TM=true
+# ai-helper issue 52: the effective (non-box) fiducial volume of the taggers (WCT PR #555, toolkit with the
+# curved_fv TLAs).  WC_CURVED_FV=true passes --tla-code curved_fv=true, WC_CURVED_FV_PROFILE (e.g. d50 = the
+# job's own reality's measured surface) / WC_CURVED_FV_FORM (poly = PolyFiducial | trianglemesh) /
+# WC_CURVED_FV_CUSHION / WC_CURVED_FV_MARGIN_Y / WC_CURVED_FV_MARGIN_Z (cm) are passed when set.
+# Unset => nothing is passed, so older toolkits run unchanged.
+FV_TLA=()
+if [ "${WC_CURVED_FV:-}" = true ]; then
+  FV_TLA=(--tla-code curved_fv=true)
+  [ -n "${WC_CURVED_FV_PROFILE:-}" ] && FV_TLA+=(--tla-str curved_fv_profile="$WC_CURVED_FV_PROFILE")
+  [ -n "${WC_CURVED_FV_FORM:-}" ] && FV_TLA+=(--tla-str curved_fv_form="$WC_CURVED_FV_FORM")
+  [ -n "${WC_CURVED_FV_CUSHION:-}" ] && FV_TLA+=(--tla-code curved_fv_cushion="$WC_CURVED_FV_CUSHION")
+  [ -n "${WC_CURVED_FV_MARGIN_Y:-}" ] && FV_TLA+=(--tla-code curved_fv_margin_y="$WC_CURVED_FV_MARGIN_Y")
+  [ -n "${WC_CURVED_FV_MARGIN_Z:-}" ] && FV_TLA+=(--tla-code curved_fv_margin_z="$WC_CURVED_FV_MARGIN_Z")
+fi
+# ai-helper issue 52: BDT weight sets that replace the shipped ones (e.g. Xuyang's sbnd-wirecell-bdt
+# releases).  WC_BDT_SETS = space-separated directories, each holding uboone/weights/<files under the
+# shipped names>; relative entries are taken under WC_BDT_ROOT.  They go in FRONT of WIRECELL_PATH, so
+# every file they hold wins and every other file still comes from wire-cell-data.  Each set must exist
+# and each of its files must resolve into it (bdt.txt records where every weight file resolves); else rc 90.
+BDT_DIRS=()
+for d in ${WC_BDT_SETS:-}; do
+  case $d in /*) ;; *) d=${WC_BDT_ROOT:?WC_BDT_ROOT needed for a relative WC_BDT_SETS entry}/$d ;; esac
+  [ -d "$d/uboone/weights" ] || { echo "step2.sh: BDT set $d has no uboone/weights" >&2; exit 90; }
+  BDT_DIRS+=("$d")
+done
+if [ ${#BDT_DIRS[@]} -gt 0 ]; then
+  WIRECELL_PATH=$(IFS=:; echo "${BDT_DIRS[*]}"):$WIRECELL_PATH; export WIRECELL_PATH
+fi
 mkdir -p "$OUT" && cd "$OUT" || exit 2
+if [ ${#BDT_DIRS[@]} -gt 0 ]; then
+  : > bdt.txt
+  for d in "${BDT_DIRS[@]}"; do
+    for f in "$d"/uboone/weights/*; do
+      b=$(basename "$f"); hit=
+      for p in ${WIRECELL_PATH//:/ }; do [ -f "$p/uboone/weights/$b" ] && { hit=$p; break; }; done
+      echo "$b $hit $(md5sum < "$hit/uboone/weights/$b" | cut -c1-12)" >> bdt.txt
+      [ "$hit" = "$d" ] || { echo "step2.sh: BDT file $b resolves to '$hit', not $d" >&2; exit 90; }
+    done
+  done
+fi
 # Without these the DL vertex fails SILENTLY (WARN + traditional vertex, rc 0) -- refuse to run.
 python3 -c "import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in ('SCN_Vertex', 'torch', 'sparseconvnet')) else 1)" \
   || { echo "step2.sh: SCN_Vertex/torch/sparseconvnet not importable (DL environment missing)" >&2; exit 97; }
 wire-cell -l stdout -L debug -c pgrapher/experiment/sbnd/wct-pr.jsonnet \
   --tla-str input="$TAR" --tla-str reality="$REAL" \
   --tla-str evt_subdir="$SUBDIR" \
-  ${VM_TLA[@]+"${VM_TLA[@]}"} --tla-code dl_vtx_dump="$DUMP" ${SPACE_TLA[@]+"${SPACE_TLA[@]}"} --tla-code flat_tree=true --tla-code truth_match=$TM > wct.log 2>&1
+  ${VM_TLA[@]+"${VM_TLA[@]}"} ${FV_TLA[@]+"${FV_TLA[@]}"} --tla-code dl_vtx_dump="$DUMP" ${SPACE_TLA[@]+"${SPACE_TLA[@]}"} --tla-code flat_tree=true --tla-code truth_match=$TM > wct.log 2>&1
 rc=$?
 grep -c "DL vertex failed" wct.log > dl_fail
 grep -c "RootFlatTreeVisitor.*no recTreeWireCell written" wct.log > flat_fail
