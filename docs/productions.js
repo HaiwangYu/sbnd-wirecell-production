@@ -2,7 +2,7 @@
 // Sources: HaiwangYu/sbnd-wirecell-production issues and HaiwangYu/wire-cell-toolkit-ai-helper issues.
 // To update: edit this file only (see docs/README.md). Keep facts traceable to an issue comment.
 window.CATALOG = {
-  updated: "2026-11-18",
+  updated: "2026-12-02",
 
   // Where a production sits. "training" = Aurora, Avinay's privately generated gen2 MC, plus the
   //   training half of the FNAL beam-off data (real data cannot be regenerated, so fg1 beam-off is split by run).
@@ -30,6 +30,18 @@ window.CATALOG = {
 
   // A configuration = chain + builds + key knobs. Productions that share one share a label.
   configs: {
+    "WCLocal2026Nov30-FermiGrid": {
+      side: "evaluation",
+      summary: "WCLocal2026Nov16-FermiGrid rerun on every pair with three changes: a non-box boundary (curved FV: the taggers use the measured effective boundary of WCT PR #555, each reality's d50 surface as PolyFiducial stacks), Xuyang's BDTs (sbnd-wirecell-bdt 0f13988), and MC charge scaling (MC SP input ×1.071 in step 1; data not scaled). Same two vertexing passes and trees as Nov16 (dv2_split_move → recTreeWireCell, dv2_snap → recTreeWireCell_dv2snap).",
+      chain: "MC: step 1 rerun from reco1 with the SP ×1.071 scale; data: step 2 only from the kept Nov16-era step-1 tars (47 pairs from reco1 with FrameShift, as Nov16) → step 2 twice (dv2_split_move, dv2_snap) with curved FV + new BDTs → one merged CAF with both trees → validation; retries (1 pair per job) and an 8 GB recovery pass for memory kills",
+      toolkit: "WCT PR #555 head 27475fb8 (master f604f815 + curved FV)",
+      larwirecell: "sbnd-wc-flatcaf ad5d942 (the Nov16 build)",
+      workflow: "sbnd-wirecell-production branch wclocal-nov30 (9e435e2; grid job.sh 5d36536); grid tarball wcgrid-wcl1130-9e435e2 (release env aurora/env/release/wclocal-nov30.env)",
+      schema: "recTreeWireCell: af9c87c8; recTreeWireCell_dv2snap: d4396a34 (same branches as Nov16: 2,416 / 2,401)",
+      keep: "semiprod; merged CAFs copied to dCache persistent (ADLER32-checked), tracking-pr tars, logs and MC step-1 tars on scratch",
+      knobs: "WC_SP_SCALE_SIM=1.071 (MC only); WC_CURVED_FV=true, profile d50, form poly; WC_BDT_SETS = nue_round4_ruleA_v2/wirecell/main + numu_round3af/wirecell (the release's numu_sim_dqdx_scale patch not used); wire-cell-data abdfb9f (d50 surfaces), dv2_bundle aurora_space; dl_vtx_dump, flat_tree, truth_match on MC; 1 CPU, 4000 MB, 8 h full / 6 h step 2 (+ 8000 MB recovery for 19 memory-killed pairs). Checks: knobs off = Nov16 (step 1 + 2); FermiGrid = Aurora (52 CV step-1 events, 104 CV + 136 data step-2 rows); grid pilot 14/14 OK",
+      issues: ["aih#52"]
+    },
     "WCLocal2026Nov16-Aurora": {
       side: "training",
       summary: "WCT 0.38.0 release with the DV2-MAX aurora_space DL vertex (Sne, WireCell PR #547), two vertexing passes kept side by side: dv2_split_move (recTreeWireCell, with T_dlvtx_space) and dv2_snap (recTreeWireCell_dv2snap). Step 1 reused from aurora-r1 (0.38.0 step 1 reproduced 22/22 test units array by array).",
@@ -173,6 +185,71 @@ window.CATALOG = {
   // history: true → listed under History. Set it only when the owner says so (2026-11-17); r8-beamoff carries it because the
   //   former "two latest per species" rule had already moved it there.
   productions: [
+    // ---------------- WCLocal2026Nov30-FermiGrid (aih#52): done 2026-12-02 ----------------
+    { id: "wcl1130-fg-cv", species: "mc-bnb", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "MC BNB CV 500k, non-box boundary + MC charge scaling (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the Nov16 / fg1 MC CV pairs (37,742; SAM ..._CV_v10_14_02_03_reco1_sbnd / ..._flatcaf_sbnd); step 1 rerun from reco1 (SP ×1.071)",
+      events: 500000, events_wc: 499983, units: "37,742 pairs: 37,732 OK, 10 PARTIAL",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-cv/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 502.2 GB (persistent); tracking-pr tars 553.6 GB, step-1 tars and logs on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-cv/, mc-cv-mem8g/), listed in lists/", status: "available",
+      status_note: "done 2026-12-02 (P5 30910972@jobsub04 + retry 72966263@jobsub03 for 122 pairs + 8 GB recovery 31147936@jobsub05 for 7): 37,742 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). events_wc = recTreeWireCell (split-move); recTreeWireCell_dv2snap the same. 10 PARTIAL: 9 step-1 lar segfaults (1 event each) and 1 pair killed at 8 GB too (0359: 8 events).",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) + MC charge scaling (SP ×1.071), and new BDTs. Same events as wcl1116-fg-cv / fg1-cv." },
+    { id: "wcl1130-fg-nuecc", species: "mc-nuecc", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "MC nueCC 100k, non-box boundary + MC charge scaling (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the Nov16 / fg1 MC nueCC pairs with events (11,441; the 4 EMPTY not listed); step 1 rerun from reco1 (SP ×1.071)",
+      events: 100003, events_wc: 99999, units: "11,441 pairs: 11,437 OK, 4 PARTIAL",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-nuecc/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 149.6 GB (persistent); tracking-pr tars 211.0 GB, step-1 tars and logs on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-nuecc/, mc-nuecc-mem8g/), listed in lists/", status: "available",
+      status_note: "done 2026-12-02 (P5 87662091@jobsub01 + retry 31147914@jobsub05 for 2 pairs + 8 GB recovery 72966278@jobsub03 for 4): 11,441 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). events_wc = recTreeWireCell; recTreeWireCell_dv2snap the same. 4 PARTIAL: 3 step-1 lar segfaults and 1 step-1 timeout at 8 GB, 1 event each.",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) + MC charge scaling (SP ×1.071), and new BDTs. Same events as wcl1116-fg-nuecc / fg1-nuecc; the 3 Nov16 step-2 crash pairs (aih#49) are OK here." },
+    { id: "wcl1130-fg-ncdr", species: "mc-ncdr", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "MC NC Δ-radiative (all of the SAM sample), non-box boundary + MC charge scaling (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the ncdr pairs with events (9,150; the 6,626 EMPTY pairs not listed); step 1 rerun from reco1 (SP ×1.071)",
+      events: 13772, events_wc: 13772, units: "9,150 pairs: 9,150 OK",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-ncdr/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 36.3 GB (persistent); tracking-pr tars 23.1 GB, step-1 tars and logs on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/mc-ncdr/), listed in lists/", status: "available",
+      status_note: "done 2026-12-02 (P5 94668366@jobsub02, 382 jobs × 24 pairs): 9,150 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). Every event has Wire-Cell output in both trees.",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) + MC charge scaling (SP ×1.071), and new BDTs. Same events as wcl1116-fg-ncdr / ncdr." },
+    { id: "wcl1130-fg-beamoff-train", species: "beam-off", side: "training", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "Beam-off (InTime) training subset: odd runs, non-box boundary (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "wcl1130-fg-beamoff, files of odd run numbers: 80 runs, 18253–18591 (the same 572 files as wcl1116-fg-beamoff-train and fg1-beamoff-train)",
+      events: 27076, events_wc: 27074, units: "572 pairs: 570 OK, 2 PARTIAL",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/beam-off-train/<id> -> ../beam-off/<id> (relative symlinks to the merged-CAF folders; README.md and lists/)",
+      size: "merged CAFs 4.73 GB (persistent); the pairs' tracking-pr tars and qlpctrees are listed in lists/ (dCache scratch, evictable)", status: "available",
+      status_note: "made 2026-12-02 (aih#52): 572 links, none broken; lists match wcl1116-fg-beamoff-train file for file. events_wc = recTreeWireCell; recTreeWireCell_dv2snap the same.",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) and new BDTs; data, so no charge scaling. Split of wcl1130-fg-beamoff by run parity, as Nov16 and fg1: disjoint from wcl1130-fg-beamoff-eval in runs and files." },
+    { id: "wcl1130-fg-beamoff-eval", species: "beam-off", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "Beam-off (InTime) evaluation subset: even runs, non-box boundary (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "wcl1130-fg-beamoff, files of even run numbers: 76 runs, 18250–18592 (the same 486 files as wcl1116-fg-beamoff-eval and fg1-beamoff-eval)",
+      events: 22894, events_wc: 22894, units: "486 pairs: 486 OK",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/beam-off-eval/<id> -> ../beam-off/<id> (relative symlinks to the merged-CAF folders; README.md and lists/)",
+      size: "merged CAFs 4.01 GB (persistent); the pairs' tracking-pr tars and qlpctrees are listed in lists/ (dCache scratch, evictable)", status: "available",
+      status_note: "made 2026-12-02 (aih#52): 486 links, none broken; lists match wcl1116-fg-beamoff-eval file for file. events_wc = recTreeWireCell; recTreeWireCell_dv2snap the same.",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) and new BDTs; data, so no charge scaling. Split of wcl1130-fg-beamoff by run parity, as Nov16 and fg1: disjoint from wcl1130-fg-beamoff-train in runs and files." },
+    { id: "wcl1130-fg-beamoff", species: "beam-off", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "Beam-off (InTime) 50k, non-box boundary (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the Nov16 / fg1 beam-off pairs (1,096; SAM data_SBND2026A_gen2_InTime-Run1_v10_14_02_02_reco1_sbnd); step 2 on the kept step-1 tars (42 pairs from reco1, as Nov16)",
+      events: 49970, events_wc: 49968, units: "1,096 pairs: 1,056 OK, 2 PARTIAL, 38 EMPTY (no events in reco1 or CAF)",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/beam-off/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 8.7 GB (persistent); tracking-pr tars 15.3 GB on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/beam-off/, beam-off-mem8g/), listed in lists/", status: "TruthLeakRisk",
+      status_note: "Do not use this full sample for ML: it contains both the training and the evaluation beam-off events. Use wcl1130-fg-beamoff-train (odd runs, training side) and wcl1130-fg-beamoff-eval (even runs) instead. The data are intact: done 2026-12-02 (P5 94668382 + 94668490 @jobsub02, 8 GB recovery 30913949@jobsub04 + 72966279@jobsub03 for 3 pairs): 1,058 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). events_wc = recTreeWireCell; recTreeWireCell_dv2snap the same. 2 PARTIAL: step-1 lar crashes, 1 event each (the same as Nov16).",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) and new BDTs; data, so no charge scaling. The full sample = wcl1130-fg-beamoff-train + wcl1130-fg-beamoff-eval. One pair (91943619) took 6.8 h of step 2 (OK on the second try; not investigated)." },
+    { id: "wcl1130-fg-run3bnb", species: "beam-on", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "Run 3 BNB data (run3bnb set), non-box boundary (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the run3bnb pairs (2,208; SAM data_SBND2026A_Gen2_Run3_BeamLight_Fixed_Dev_Data_v10_14_02_08_reco1_sbnd); step 2 on the kept step-1 tars (4 pairs from reco1, as Nov16)",
+      events: 109487, events_wc: 109485, units: "2,208 pairs: 2,206 OK, 2 PARTIAL",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/run3bnb/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 31.7 GB (persistent); tracking-pr tars 87.4 GB on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/run3bnb/, run3bnb-mem8g/), listed in lists/", status: "available",
+      status_note: "done 2026-12-02 (P5 31145472@jobsub05 + 94668437@jobsub02, 8 GB recovery 31147938@jobsub05 for 2 pairs): 2,208 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). events_wc = recTreeWireCell; dv2snap the same. 2 PARTIAL: step-1 lar crashes, 1 event each (the same as Nov16).",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) and new BDTs; data, so no charge scaling. Same events as wcl1116-fg-run3bnb / run3bnb." },
+    { id: "wcl1130-fg-opendata", species: "beam-on", side: "evaluation", config: "WCLocal2026Nov30-FermiGrid", site: "FermiGrid",
+      title: "Run 1 open FixedDev BNB data (opendata set), non-box boundary (split-move + snap)", date: "2026-12-02", issues: ["aih#52"],
+      input: "the open-data pairs (1,817; FixedDev reco1 + Respin CAF); step 2 on the open-data step-1 tars (1 pair from reco1, as Nov16)",
+      events: 89946, events_wc: 89946, units: "1,817 pairs: 1,817 OK",
+      output: "/pnfs/sbnd/persistent/users/yuhw/prod-fermigrid/WCLocal2026Nov30/opendata/<id>/ (merged CAFs, both trees; README.md and lists/)",
+      size: "merged CAFs 26.9 GB (persistent); tracking-pr tars 77.3 GB on scratch (/pnfs/sbnd/scratch/users/yuhw/prod-fermigrid/WCLocal2026Nov30/opendata/, opendata-mem8g/), listed in lists/", status: "available",
+      status_note: "done 2026-12-02 (P5 31145527@jobsub05 + 94668458@jobsub02, 8 GB recovery 30913952@jobsub04 for 3 pairs): 1,817 merged CAFs on persistent, size + ADLER32 equal to the scratch source (checked 2026-12-02, aih#52). Every event in both trees.",
+      note: "Nov30 dataset: non-box boundary (curved FV, PR #555 d50) and new BDTs; data, so no charge scaling. Same events as wcl1116-fg-opendata / opendata." },
     // ---------------- WCLocal2026Nov16 (aih#48): done 2026-11-18 ----------------
     { id: "wcl1116-aurora-bnb", species: "mc-bnb", side: "training", config: "WCLocal2026Nov16-Aurora", site: "Aurora",
       title: "BNB CV 1M, WCT 0.38.0 + aurora_space (split-move + snap)", date: "2026-11-17", issues: ["aih#48"],
@@ -447,6 +524,7 @@ window.CATALOG = {
     "fg1 beam-off: fg1-beamoff-train (odd runs, 27,076 events) and fg1-beamoff-eval (even runs, 22,894) are disjoint in runs and files; fg1-beamoff (the full 50k) contains both. r8's 212 beam-off files (= r7's beam-off events) fall in both subsets (123 train, 89 eval), so a model trained on r7/r8/r3 beam-off events has seen part of the evaluation subset.",
     "Selected Data: evaluation only, never for training. The events are Run 1 BNB data; those in runs 18255/18259 (37 nueCC, 15 NC sideband) are also inside the open-data production.",
     "WCLocal2026Nov16-FermiGrid beam-off: wcl1116-fg-beamoff-train (odd runs, 27,076 events) and wcl1116-fg-beamoff-eval (even runs, 22,894) are disjoint in runs and files and are the same files as fg1-beamoff-train / -eval, so the train/eval assignment is consistent across fg1 and WCLocal2026Nov16; wcl1116-fg-beamoff (the full 50k) contains both. The r8/r7 note for fg1 beam-off applies here too.",
+    "WCLocal2026Nov30-FermiGrid reruns the WCLocal2026Nov16-FermiGrid pairs: the same events in every sample, and the same beam-off halves (wcl1130-fg-beamoff-train / -eval = wcl1116-fg-beamoff-train / -eval = fg1-beamoff-train / -eval, file for file). Do not train on one production's beam-off-train and evaluate on another's full beam-off.",
     "aurora-r2 and aurora-r1 process the same events (r2 reruns step 2 only); fg2 (prepared, not run) would have been event-disjoint from fg1 by construction."
   ],
 
