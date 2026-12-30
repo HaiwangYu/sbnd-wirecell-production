@@ -17,6 +17,7 @@
 #   WC_GRID_MODE (full|step2), WC_STEP2_PASSES, WC_DV2_BUNDLE, WC_VERTEX_METHOD, DLVTX_SPACE, WC_TRUST_EVENTS,
 #   WC_TIMEOUT_STEP2_BASE, WC_TIMEOUT_STEP2_PER_EVENT (run_pair.py: 600 + 300 s per event), WC_RELEASE (ai-helper #52, aurora/env/release/<name>.env): passed to the jobs (jobsub -e) when set
 #                    (ai-helper issue 48: e.g. WC_STEP2_PASSES="pr:dv2_split_move:space pr-dv2snap:dv2_snap:nospace:<schema>")
+#   WC_GRID_AVOID_HOSTS  worker nodes to avoid, space-separated full names (jobsub's --blocklist takes only sites)
 #   WC_GRID_LINES    extra condor lines, ';'-separated, e.g. the FIFE auto-release after a memory hold:
 #                    '+FERMIHTC_AutoRelease=True;+FERMIHTC_GraceMemory=2048;+FERMIHTC_GraceLifetime=3600'
 #                    (a restarted job skips the pairs already at the destination, bin/job.sh)
@@ -30,6 +31,7 @@ OUTBASE=${WC_GRID_OUTBASE:-/pnfs/sbnd/scratch/users/$USER/prod-fermigrid}/$TAG
 N=$(grep -vc '^#' "$PAIRS"); NJ=$(( (N + K - 1) / K ))
 IMG=${WC_GRID_IMAGE:-/cvmfs/singularity.opensciencegrid.org/fermilab/fnal-dev-sl7:latest}
 REQ='(TARGET.HAS_SINGULARITY=?=true)&&(TARGET.HAS_CVMFS_sbnd_opensciencegrid_org==true)&&(TARGET.HAS_CVMFS_larsoft_opensciencegrid_org==true)&&(TARGET.HAS_CVMFS_uboone_opensciencegrid_org==true)'
+for h in ${WC_GRID_AVOID_HOSTS:-}; do REQ="$REQ&&(TARGET.Machine=!=\"$h\")"; done
 cmd=(jobsub_submit -G sbnd --role=Analysis -N "$NJ"
      --memory="${WC_GRID_MEMORY:-3000MB}" --disk="${WC_GRID_DISK:-15GB}" --expected-lifetime="${WC_GRID_LIFETIME:-8h}" --cpu=1
      --resource-provides=usage_model="${WC_GRID_USAGE:-DEDICATED,OPPORTUNISTIC}"
