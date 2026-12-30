@@ -31,6 +31,7 @@ import os
 import random
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 ap = argparse.ArgumentParser()
@@ -44,6 +45,8 @@ ap.add_argument('--seed', type=int, default=20261016)
 ap.add_argument('--exclude', action='append', default=[], help='pairs.tsv or a list of reco1 names to leave out (order kept)')
 ap.add_argument('--check-events', action='store_true', help='read every CAF\'s events; skip a pair sharing an event')
 ap.add_argument('--exclude-events', action='append', default=[], help='events.tsv(.gz): pair id, run, subrun, event')
+ap.add_argument('--reco1-locations', default=None, help='saved `samweb list-file-locations` of --reco1-def, instead of asking SAM again')
+ap.add_argument('--parallel-blocks', type=int, default=1, help='blocks of 400 files looked at ahead, in parallel (same result)')
 ap.add_argument('-o', '--output', required=True)
 a = ap.parse_args()
 
@@ -52,9 +55,10 @@ def samweb(*args):
     return subprocess.run(['samweb', '-e', 'sbnd'] + list(args), capture_output=True, text=True, check=True).stdout
 
 
-def locations(defname):
+def locations(defname, saved=None):
     out = {}
-    for line in samweb('list-file-locations', '--defname=%s' % defname).splitlines():
+    text = open(saved).read() if saved else samweb('list-file-locations', '--defname=%s' % defname)
+    for line in text.splitlines():
         p = line.split('\t')
         if len(p) < 2:
             continue
@@ -84,7 +88,7 @@ def metadata(names):
     return {m['file_name']: m for m in out}
 
 
-reco1 = locations(a.reco1_def)
+reco1 = locations(a.reco1_def, a.reco1_locations)
 print('%s: %d reco1 files' % (a.reco1_def, len(reco1)), flush=True)
 caf_by_raw = {}
 if a.relation == 'sibling':
@@ -169,11 +173,30 @@ def check(n, m):
 # the per-file NFS checks (exists, dCache locality) dominate: 32 threads; metadata in batches of 400
 pool = ThreadPoolExecutor(32)
 pairs, skipped, total, k = [], [], 0, 0
+
+
+def look(batch):
+    for t in (0, 20, 60):      # a failed SAM call is tried again
+        time.sleep(t)
+        try:
+            md = metadata(batch)
+            break
+        except subprocess.CalledProcessError as x:
+            err = x
+    else:
+        raise err
+    return list(pool.map(lambda n: check(n, md.get(n)), batch))
+
+
+ahead = ThreadPoolExecutor(a.parallel_blocks)
+queue = {}
 while total < a.target_events and k < len(order):
     batch = order[k:k + 400]
+    for j in range(k, min(len(order), k + 400 * a.parallel_blocks), 400):
+        if j not in queue:
+            queue[j] = ahead.submit(look, order[j:j + 400])
+    results = queue.pop(k).result()
     k += len(batch)
-    md = metadata(batch)
-    results = list(pool.map(lambda n: check(n, md.get(n)), batch))
     for n, (pair, why) in zip(batch, results):
         if total >= a.target_events:
             break
@@ -190,6 +213,9 @@ while total < a.target_events and k < len(order):
         total += pair[3] if isinstance(pair[3], int) else 0
     print('  %d / %d reco1 looked at: %d pairs, %d events, %d skipped' % (k, len(order), len(pairs), total, len(skipped)), flush=True)
 
+ahead.shutdown(wait=False)
+for q in queue.values():
+    q.cancel()
 with open(a.output, 'w') as f:
     f.write('#id\treality\treco1\tcaf\treco1_events\n')
     for pid, r1, caf, nev, _ in pairs:

@@ -20,6 +20,9 @@
 #      Nothing at the destination is overwritten: the logs of a later try of the pair go to
 #      <id>.logs.try<k>.tar.gz; a data file of an unfinished pair (an interrupted copy) is kept if
 #      its size matches, else replaced.
+# WC_GRID_TAROUT=<output base for the large tars> (jobsub -e, Dec30): <id>.qlpctree*.tar.gz and
+#      <id>.tracking-pr.tar go to $WC_GRID_TAROUT/<sample>/<id>/ (scratch); the merged CAF, the logs and
+#      <id>.done stay under <output base>.  Unset: everything goes to <output base>.
 # Step-2-only mode (ai-helper issue 48), WC_GRID_MODE=step2 (jobsub -e): the pairs list has a 6th column,
 # the kept step-1 qlpctree.tar.gz of an earlier production (one unsliced tar).  The job fetches that tar and
 # the CAF (not the reco1), seeds <work>/<id>/ql/all/ with it and runs run_pair.py with WC_STEP1_SEEDED=1,
@@ -76,6 +79,9 @@ dest_ls() {    # dest_ls <dir>: "<size> <name>" per file; an absent (or empty) d
   done
   sed 's/^/    ifdh: /' "$S/ifdh-ll.err" | tail -3 >&2; return 1
 }
+# where a file goes, and one listing over both places (every output name is unique to one of them)
+dir_of() { case $1 in *.qlpctree*.tar.gz|*.tracking-pr.tar) echo "$tdest" ;; *) echo "$dest" ;; esac; }
+pair_ls() { dest_ls "$dest" || return 1; [ "$tdest" = "$dest" ] || dest_ls "$tdest"; }
 fetch() {      # fetch <pnfs file> <local dir>: copy, the copy's size must equal the source's
   local src=$1 dst=$2/$(basename "$1") want= got= k
   for k in 1 2 3; do
@@ -119,8 +125,8 @@ while IFS=$'\t' read -r id real r1 caf nev kept rest; do
   [ -z "$id" ] && continue
   n=$((n+1)); t=$(date +%s)
   echo "=== pair $n $id ($real, $nev events) $(date '+%F %T')"
-  dest=$OUTBASE/$SAMPLE/$id
-  if ! listing=$(dest_ls "$dest"); then echo "  DESTINATION LISTING FAILED: not run, nothing written"; continue; fi
+  dest=$OUTBASE/$SAMPLE/$id; tdest=${WC_GRID_TAROUT:-$OUTBASE}/$SAMPLE/$id
+  if ! listing=$(pair_ls); then echo "  DESTINATION LISTING FAILED: not run, nothing written"; continue; fi
   names=$(echo "$listing" | awk 'NF {print $2}')
   if finished "$id"; then echo "  finished at the destination ($(echo "$names" | grep -c .) files), skipped"; nok=$((nok+1)); nskip=$((nskip+1)); continue; fi
   [ -n "$names" ] && echo "  unfinished at the destination: $(echo $names)"
@@ -159,7 +165,7 @@ while IFS=$'\t' read -r id real r1 caf nev kept rest; do
     EMPTY*) good=1 ;;
   esac
   # the destination again, just before writing (hours later): never overwrite a finished pair
-  if ! listing=$(dest_ls "$dest"); then echo "  DESTINATION LISTING FAILED: nothing written"; rm -rf "$in" "$S/work" "$out" "$logs"; continue; fi
+  if ! listing=$(pair_ls); then echo "  DESTINATION LISTING FAILED: nothing written"; rm -rf "$in" "$S/work" "$out" "$logs"; continue; fi
   names=$(echo "$listing" | awk 'NF {print $2}')
   copied=0; failed=0
   if finished "$id"; then
@@ -170,9 +176,9 @@ while IFS=$'\t' read -r id real r1 caf nev kept rest; do
     b=$(basename "$f"); have=$(echo "$listing" | awk -v b="$b" '$2 == b {print $1}')
     if [ -n "$have" ]; then
       [ "$have" = "$(stat -c %s "$f")" ] && { echo "  $b: already there, same size"; continue; }
-      echo "  $b: replacing a leftover of an unfinished try ($have bytes)"; rm_remote "$dest/$b"
+      echo "  $b: replacing a leftover of an unfinished try ($have bytes)"; rm_remote "$(dir_of "$b")/$b"
     fi
-    if put "$f" "$dest" "$b"; then copied=$((copied+1)); else echo "  COPY FAILED $b"; failed=1; fi
+    if put "$f" "$(dir_of "$b")" "$b"; then copied=$((copied+1)); else echo "  COPY FAILED $b"; failed=1; fi
   done
   # the logs: never over an earlier try's
   lname=$id.logs.tar.gz; k=2
@@ -182,6 +188,7 @@ while IFS=$'\t' read -r id real r1 caf nev kept rest; do
     { echo "status	$st"; echo "job	${CLUSTER:-}.${PROCESS:-} ${JOBSUBJOBID:-} index $P host $(hostname) $(date '+%F %T')"
       [ "$lname" = "$id.logs.tar.gz" ] || echo "logs	$lname"
       [ "$MODE" = step2 ] && echo "qlpctree	$kept"
+      [ "$tdest" = "$dest" ] || echo "tars	$tdest"
       (cd "$out" && stat -c 'file	%s	%n' -- * 2>/dev/null); } > "$S/out/$id.done"
     if put "$S/out/$id.done" "$dest" "$id.done"; then
       nok=$((nok+1)); case "$st" in EMPTY*) nempty=$((nempty+1)) ;; esac
